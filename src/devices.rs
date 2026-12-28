@@ -20,6 +20,7 @@ use crate::util;
 /// DN_HAS_PROBLEM from cfg.h
 const DN_HAS_PROBLEM: u32 = 0x0000_0400;
 
+#[derive(Clone)]
 pub struct Device {
     pub name: String,
     pub vendor: String,
