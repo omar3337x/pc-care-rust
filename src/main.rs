@@ -22,6 +22,7 @@ struct App {
     refresh: nwg::Button,
     only_problems: nwg::CheckBox,
     list: nwg::ListView,
+    headers: Vec<nwg::Label>,
     status: nwg::Label,
     data: RefCell<Vec<devices::Device>>,
     last_scan: RefCell<String>,
@@ -49,9 +50,22 @@ impl App {
         self.only_problems
             .set_position(w - m - btn_w - 12 - chk_w, 16);
         self.only_problems.set_size(chk_w as u32, 24);
-        self.list.set_position(m, 56);
+        // Column titles drawn as labels: a report-mode ListView on some Windows
+        // builds does not draw its own header band, so we draw it ourselves.
+        let header_y = 54;
+        let header_h = 24;
+        let mut x = m;
+        for (i, (_, width)) in COLUMNS.iter().enumerate() {
+            if let Some(label) = self.headers.get(i) {
+                label.set_position(x, header_y);
+                label.set_size(*width as u32, header_h as u32);
+            }
+            x += *width;
+        }
+        let list_y = header_y + header_h + 2;
+        self.list.set_position(m, list_y);
         self.list
-            .set_size((w - 2 * m).max(300) as u32, (h - 56 - 38).max(120) as u32);
+            .set_size((w - 2 * m).max(300) as u32, (h - list_y - 38).max(120) as u32);
         self.status.set_position(m, h - 28);
         self.status.set_size((w - 2 * m).max(300) as u32, 22);
     }
@@ -105,38 +119,6 @@ impl App {
             self.last_scan.borrow(),
             example
         ));
-    }
-}
-
-/// Force the ListView column-header band to be visible.
-fn show_list_header(list: &nwg::ListView) {
-    use winapi::um::winuser::{
-        GetWindowLongW, SendMessageW, SetWindowLongW, SetWindowPos, ShowWindow, GWL_STYLE,
-        SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOW,
-    };
-    const LVS_NOCOLUMNHEADER: i32 = 0x0800;
-    const LVM_GETHEADER: u32 = 0x1000 + 31;
-    if let Some(hwnd) = list.handle.hwnd() {
-        unsafe {
-            let style = GetWindowLongW(hwnd, GWL_STYLE);
-            if style & LVS_NOCOLUMNHEADER != 0 {
-                SetWindowLongW(hwnd, GWL_STYLE, style & !LVS_NOCOLUMNHEADER);
-                SetWindowPos(
-                    hwnd,
-                    std::ptr::null_mut(),
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
-                );
-            }
-            let header =
-                SendMessageW(hwnd, LVM_GETHEADER, 0, 0) as winapi::shared::windef::HWND;
-            if !header.is_null() {
-                ShowWindow(header, SW_SHOW);
-            }
-        }
     }
 }
 
@@ -214,9 +196,17 @@ fn build_app() -> Result<Rc<App>, nwg::NwgError> {
             text: Some((*name).to_string()),
         });
     }
-    // The header band of a report-mode ListView is a separate control. Make sure it
-    // is actually shown (it is not drawn at all when LVS_NOCOLUMNHEADER is in the style).
-    show_list_header(&list);
+    let mut headers: Vec<nwg::Label> = Vec::new();
+    for (name, _) in COLUMNS.iter() {
+        let mut label = nwg::Label::default();
+        nwg::Label::builder()
+            .parent(&window)
+            .text(*name)
+            .size((100, 24))
+            .position((0, 54))
+            .build(&mut label)?;
+        headers.push(label);
+    }
 
     let mut status = nwg::Label::default();
     nwg::Label::builder()
@@ -232,6 +222,7 @@ fn build_app() -> Result<Rc<App>, nwg::NwgError> {
         refresh,
         only_problems,
         list,
+        headers,
         status,
         data: RefCell::new(Vec::new()),
         last_scan: RefCell::new(String::new()),
