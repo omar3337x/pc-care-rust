@@ -108,6 +108,38 @@ impl App {
     }
 }
 
+/// Force the ListView column-header band to be visible.
+fn show_list_header(list: &nwg::ListView) {
+    use winapi::um::winuser::{
+        GetWindowLongW, SendMessageW, SetWindowLongW, SetWindowPos, ShowWindow, GWL_STYLE,
+        SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_SHOW,
+    };
+    const LVS_NOCOLUMNHEADER: i32 = 0x0800;
+    const LVM_GETHEADER: u32 = 0x1000 + 31;
+    if let Some(hwnd) = list.handle.hwnd() {
+        unsafe {
+            let style = GetWindowLongW(hwnd, GWL_STYLE);
+            if style & LVS_NOCOLUMNHEADER != 0 {
+                SetWindowLongW(hwnd, GWL_STYLE, style & !LVS_NOCOLUMNHEADER);
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+                );
+            }
+            let header =
+                SendMessageW(hwnd, LVM_GETHEADER, 0, 0) as winapi::shared::windef::HWND;
+            if !header.is_null() {
+                ShowWindow(header, SW_SHOW);
+            }
+        }
+    }
+}
+
 fn now_hms() -> String {
     let mut st: winapi::um::minwinbase::SYSTEMTIME = unsafe { std::mem::zeroed() };
     unsafe { winapi::um::sysinfoapi::GetLocalTime(&mut st) };
@@ -182,6 +214,9 @@ fn build_app() -> Result<Rc<App>, nwg::NwgError> {
             text: Some((*name).to_string()),
         });
     }
+    // The header band of a report-mode ListView is a separate control. Make sure it
+    // is actually shown (it is not drawn at all when LVS_NOCOLUMNHEADER is in the style).
+    show_list_header(&list);
 
     let mut status = nwg::Label::default();
     nwg::Label::builder()
