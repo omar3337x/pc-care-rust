@@ -1,4 +1,79 @@
 name: windows-build
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust (stable, MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Unit tests
+        run: cargo test --verbose
+
+      - name: Build release exe
+        run: cargo build --release --verbose
+
+      - name: Show exe info
+        shell: pwsh
+        run: |
+          $exe = "target/release/PCCare.exe"
+          if (-not (Test-Path $exe)) { throw "no exe at $exe" }
+          Get-Item $exe | Select-Object FullName, Length | Format-List
+          (Get-FileHash $exe -Algorithm SHA256).Hash
+          $v = (Get-Item $exe).VersionInfo
+          "FileVersion=$($v.FileVersion) ProductName=$($v.ProductName)"
+          "devices Windows sees (Win32_PnPEntity): " + (Get-CimInstance Win32_PnPEntity | Measure-Object).Count
+
+      - name: Run the exe on Windows and screenshot it
+        shell: pwsh
+        run: ./screenshot.ps1 -ExePath target/release/PCCare.exe -OutDir artifacts
+
+      - name: Upload exe + screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pccare-windows
+          path: |
+            target/release/PCCare.exe
+            artifacts/*.png
+          if-no-files-found: warn
+
+      - name: Publish release
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="v1.0.0"
+          ASSETS=("target/release/PCCare.exe#PCCare.exe" "artifacts/pccare-window.png#screenshot-window.png" "artifacts/pccare-screen.png#screenshot-screen.png")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "PC Care 1.0.0 — devices section (Rust)" \
+              --notes "PCCare.exe — Windows x64 GUI build, produced and smoke-tested on a real Windows runner (windows-latest). Section 1 (devices) only. The attached screenshots are captures of the running exe on that runner. Unsigned build."
+          fi
+          gh release view "$TAG" --json url -q .url
