@@ -46,9 +46,41 @@ jobs:
           "FileVersion=$($v.FileVersion) ProductName=$($v.ProductName)"
           "devices Windows sees (Win32_PnPEntity): " + (Get-CimInstance Win32_PnPEntity | Measure-Object).Count
 
+      - name: Break one device on purpose (Needs-attention path)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $cands = @()
+          $cands += Get-PnpDevice -PresentOnly -Class SoftwareDevice -Status OK -ErrorAction SilentlyContinue
+          $cands += Get-PnpDevice -PresentOnly -Status OK -ErrorAction SilentlyContinue |
+                    Where-Object { $_.FriendlyName -like '*GS Wavetable*' }
+          $chosen = $cands | Where-Object { $_.InstanceId } | Select-Object -First 1
+          if (-not $chosen) { "no candidate device to disable"; exit 0 }
+          "disabling: $($chosen.FriendlyName) [$($chosen.InstanceId)] class=$($chosen.Class)"
+          try {
+            Disable-PnpDevice -InstanceId $chosen.InstanceId -Confirm:$false -ErrorAction Stop
+            Start-Sleep -Seconds 2
+            $after = Get-PnpDevice -InstanceId $chosen.InstanceId
+            "status now: $($after.Status) problem=$($after.Problem) $($after.ProblemDescription)"
+            Set-Content -Path "$env:RUNNER_TEMP\pccare-disabled.txt" -Value $chosen.InstanceId -Encoding utf8
+          } catch {
+            "could not disable it: $($_.Exception.Message)"
+          }
+
       - name: Run the exe on Windows and screenshot it
         shell: pwsh
         run: ./screenshot.ps1 -ExePath target/release/PCCare.exe -OutDir artifacts
+
+      - name: Re-enable the device
+        if: always()
+        shell: powershell
+        run: |
+          $f = "$env:RUNNER_TEMP\pccare-disabled.txt"
+          if (Test-Path $f) {
+            $id = (Get-Content $f).Trim()
+            Enable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction SilentlyContinue
+            "re-enabled $id"
+          } else { "nothing to re-enable" }
 
       - name: Upload exe + screenshot
         if: always()
@@ -67,13 +99,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="v1.0.0"
-          ASSETS=("target/release/PCCare.exe#PCCare.exe" "artifacts/pccare-window.png#screenshot-window.png" "artifacts/pccare-screen.png#screenshot-screen.png")
+          TAG="v1.0.1"
+          ASSETS=("target/release/PCCare.exe#PCCare.exe" "artifacts/pccare-window.png#screenshot-window.png" "artifacts/pccare-screen.png#screenshot-screen.png" "artifacts/pccare-problems.png#screenshot-problems-only.png")
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
             gh release create "$TAG" "${ASSETS[@]}" \
-              --title "PC Care 1.0.0 — devices section (Rust)" \
+              --title "PC Care 1.0.1 — devices section (Rust)" \
               --notes "PCCare.exe — Windows x64 GUI build, produced and smoke-tested on a real Windows runner (windows-latest). Section 1 (devices) only. The attached screenshots are captures of the running exe on that runner. Unsigned build."
           fi
           gh release view "$TAG" --json url -q .url
