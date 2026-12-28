@@ -71,9 +71,9 @@ jobs:
         shell: powershell
         run: ./screenshot.ps1 -ExePath target/release/PCCare.exe -OutDir artifacts -Tag window -Desktop
 
-      - name: Run the exe with --problems-only and screenshot it
+      - name: Run the exe with the Problems-only filter and screenshot it
         shell: powershell
-        run: ./screenshot.ps1 -ExePath target/release/PCCare.exe -OutDir artifacts -Tag problems -AppArgs '--problems-only'
+        run: ./screenshot.ps1 -ExePath target/release/PCCare.exe -OutDir artifacts -Tag problems -ProblemsOnly
 
       - name: Re-enable the device
         if: always()
@@ -113,5 +113,5 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag || echo "no existing release to delete"
           gh release create "$TAG" "${FILES[@]}" \
             --title "PC Care 1.0.2 — devices section (Rust)" \
-            --notes "PCCare.exe — Windows x64 GUI build, produced and smoke-tested on a real Windows runner (windows-latest). Section 1 (devices) only. The screenshots are captures of the running exe on that runner, including the Problems-only view after one device was disabled on purpose. Unsigned build."
+            --notes "PCCare.exe — Windows x64 GUI build, produced and smoke-tested on a real Windows runner (windows-latest). Section 1 (devices) only. Screenshots: the full device list, and the same list with the Problems-only filter on after one device was disabled on purpose on the runner. Unsigned build."
           gh release view "$TAG" --json url,assets -q '.url, (.assets[].name)'
