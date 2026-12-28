@@ -11,6 +11,7 @@ param(
     [string]$OutDir = "artifacts",
     [string]$Tag = "window",
     [string[]]$AppArgs = @(),
+    [switch]$ProblemsOnly,
     [switch]$Desktop
 )
 
@@ -68,6 +69,10 @@ Write-Host "=== $Tag === exe: $exe ($((Get-Item $exe).Length) bytes) args: $($Ap
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Write-Host "screen: $($screen.Width)x$($screen.Height)"
 
+if ($ProblemsOnly) {
+    $env:PCCARE_PROBLEMS_ONLY = "1"
+    Write-Host "starting with the Problems-only filter on (PCCARE_PROBLEMS_ONLY=1)"
+}
 if ($AppArgs.Count -gt 0) {
     $proc = Start-Process -FilePath $exe -ArgumentList $AppArgs -PassThru
 } else {
