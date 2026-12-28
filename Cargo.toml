@@ -1,0 +1,27 @@
+[package]
+name = "pccare"
+version = "1.0.0"
+edition = "2021"
+description = "PC Care - device health viewer (Rust, Win32)"
+build = "build.rs"
+
+[[bin]]
+name = "PCCare"
+path = "src/main.rs"
+
+[dependencies]
+native-windows-gui = "1.0"
+winapi = { version = "0.3", features = [
+  "setupapi", "cfgmgr32", "winreg", "minwindef", "minwinbase", "windef", "ntdef",
+  "winnt", "winuser", "winbase", "handleapi", "sysinfoapi", "winerror", "errhandlingapi"
+] }
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
