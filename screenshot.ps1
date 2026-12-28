@@ -1,11 +1,17 @@
 <#
-  Launch PCCare.exe on a real Windows runner, wait for its window, capture it,
-  then flip the "Problems only" filter and capture again.
-  Also prints diagnostics (list style, header control, row counts) to the CI log.
+  Launch PCCare.exe on a real Windows runner, wait for its window, capture it, and print
+  diagnostics (window title, listview style, row count) to the CI log.
+
+  Used twice by the workflow:
+    screenshot.ps1 -ExePath ... -Tag window   -Desktop            # every device
+    screenshot.ps1 -ExePath ... -Tag problems -AppArgs --problems-only   # filter on
 #>
 param(
     [Parameter(Mandatory = $true)][string]$ExePath,
-    [string]$OutDir = "artifacts"
+    [string]$OutDir = "artifacts",
+    [string]$Tag = "window",
+    [string[]]$AppArgs = @(),
+    [switch]$Desktop
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,7 +34,6 @@ public class NativeShot {
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int index);
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr hWnd, StringBuilder text, int max);
-    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
 }
 "@
 
@@ -54,15 +59,21 @@ function Save-Shot($hwnd, $path) {
     $bmp.Dispose()
     $kb = [Math]::Round((Get-Item $path).Length / 1KB, 1)
     Write-Host "saved $path (${w}x${h}, PrintWindow=$ok, ${kb}KB)"
+    return @{ Rect = $rect; Width = $w; Height = $h }
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $exe = (Resolve-Path $ExePath).Path
-Write-Host "exe: $exe ($((Get-Item $exe).Length) bytes)"
+Write-Host "=== $Tag === exe: $exe ($((Get-Item $exe).Length) bytes) args: $($AppArgs -join ' ')"
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Write-Host "screen: $($screen.Width)x$($screen.Height)"
 
-$proc = Start-Process -FilePath $exe -PassThru
+if ($AppArgs.Count -gt 0) {
+    $proc = Start-Process -FilePath $exe -ArgumentList $AppArgs -PassThru
+} else {
+    $proc = Start-Process -FilePath $exe -PassThru
+}
+
 $hwnd = [IntPtr]::Zero
 for ($i = 0; $i -lt 80; $i++) {
     Start-Sleep -Milliseconds 500
@@ -71,60 +82,35 @@ for ($i = 0; $i -lt 80; $i++) {
     if ($proc.MainWindowHandle -ne [IntPtr]::Zero) { $hwnd = $proc.MainWindowHandle; break }
 }
 if ($hwnd -eq [IntPtr]::Zero) { throw "PCCare never showed a main window (40s)" }
-Write-Host "main window handle: $hwnd  title: $(Get-Text $hwnd)"
+Write-Host "window: $hwnd  title: $(Get-Text $hwnd)"
 
-[void][NativeShot]::ShowWindow($hwnd, 5)   # SW_SHOW
+[void][NativeShot]::ShowWindow($hwnd, 5)
 [void][NativeShot]::MoveWindow($hwnd, 0, 0, [Math]::Min(1000, $screen.Width), [Math]::Min(700, $screen.Height), $true)
 [void][NativeShot]::SetForegroundWindow($hwnd)
-Start-Sleep -Seconds 4                      # let the device scan + repaint finish
+Start-Sleep -Seconds 4
 
-# ---- diagnostics: what the ListView and its header actually are ----
 $lv = [NativeShot]::FindWindowEx($hwnd, [IntPtr]::Zero, "SysListView32", $null)
-Write-Host "listview handle: $lv"
 if ($lv -ne [IntPtr]::Zero) {
-    $style = [NativeShot]::GetWindowLong($lv, -16)   # GWL_STYLE
-    Write-Host ("listview style: 0x{0:X8} (LVS_REPORT={1} LVS_NOCOLUMNHEADER={2})" -f $style, (($style -band 0x1) -ne 0), (($style -band 0x800) -ne 0))
-    $header = [NativeShot]::FindWindowEx($lv, [IntPtr]::Zero, "SysHeader32", $null)
-    Write-Host "header control: $header visible: $([NativeShot]::IsWindowVisible($header))"
+    $style = [NativeShot]::GetWindowLong($lv, -16)
+    Write-Host ("listview: $lv style 0x{0:X8} LVS_REPORT={1}" -f $style, (($style -band 0x1) -ne 0))
     $rows = [NativeShot]::SendMessage($lv, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero)   # LVM_GETITEMCOUNT
-    Write-Host "rows in list (all devices): $rows"
-}
-
-Save-Shot $hwnd (Join-Path $OutDir "pccare-window.png")
-
-# desktop grab of the same region (independent path)
-$rect = New-Object NativeShot+RECT
-[void][NativeShot]::GetWindowRect($hwnd, [ref]$rect)
-$w = $rect.Right - $rect.Left
-$h = $rect.Bottom - $rect.Top
-$bmp2 = New-Object System.Drawing.Bitmap $w, $h
-$g2 = [System.Drawing.Graphics]::FromImage($bmp2)
-$g2.CopyFromScreen($rect.Left, $rect.Top, 0, 0, (New-Object System.Drawing.Size($w, $h)))
-$g2.Dispose()
-$bmp2.Save((Join-Path $OutDir "pccare-screen.png"), [System.Drawing.Imaging.ImageFormat]::Png)
-$bmp2.Dispose()
-Write-Host "saved $(Join-Path $OutDir 'pccare-screen.png') (desktop capture)"
-
-# ---- flip the "Problems only" checkbox and capture again ----
-$checkBox = [IntPtr]::Zero
-$child = [NativeShot]::FindWindowEx($hwnd, [IntPtr]::Zero, "Button", $null)
-while ($child -ne [IntPtr]::Zero) {
-    $t = Get-Text $child
-    Write-Host "button: '$t'"
-    if ($t -match 'Problems') { $checkBox = $child }
-    $child = [NativeShot]::FindWindowEx($hwnd, $child, "Button", $null)
-}
-if ($checkBox -ne [IntPtr]::Zero) {
-    [void][NativeShot]::SendMessage($checkBox, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)  # BM_CLICK
-    Start-Sleep -Seconds 2
-    $rows2 = [NativeShot]::SendMessage($lv, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero)
-    Write-Host "rows in list (Problems only): $rows2"
-    Save-Shot $hwnd (Join-Path $OutDir "pccare-problems.png")
+    Write-Host "rows shown in the list: $rows"
 } else {
-    Write-Host "could not find the Problems only checkbox"
+    Write-Host "no SysListView32 child found"
 }
 
-# ---- close ----
+$shot = Save-Shot $hwnd (Join-Path $OutDir "pccare-$Tag.png")
+
+if ($Desktop) {
+    $bmp2 = New-Object System.Drawing.Bitmap $shot.Width, $shot.Height
+    $g2 = [System.Drawing.Graphics]::FromImage($bmp2)
+    $g2.CopyFromScreen($shot.Rect.Left, $shot.Rect.Top, 0, 0, (New-Object System.Drawing.Size($shot.Width, $shot.Height)))
+    $g2.Dispose()
+    $bmp2.Save((Join-Path $OutDir "pccare-screen.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $bmp2.Dispose()
+    Write-Host "saved $(Join-Path $OutDir 'pccare-screen.png') (desktop capture)"
+}
+
 try {
     if (-not $proc.HasExited) {
         [void]$proc.CloseMainWindow()
@@ -132,12 +118,7 @@ try {
         $proc.Refresh()
         if (-not $proc.HasExited) { $proc.Kill() }
     }
-    Write-Host "PCCare exit code: $($proc.ExitCode)"
+    Write-Host "exit code: $($proc.ExitCode)"
 } catch {
     Write-Host "close: $($_.Exception.Message)"
 }
-
-foreach ($f in @("pccare-window.png", "pccare-screen.png")) {
-    if (-not (Test-Path (Join-Path $OutDir $f))) { throw "missing capture $f" }
-}
-Write-Host "screenshot step finished"

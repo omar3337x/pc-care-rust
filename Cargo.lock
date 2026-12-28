@@ -110,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "pccare"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "native-windows-gui",
  "winapi",
