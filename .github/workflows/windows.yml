@@ -103,7 +103,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euxo pipefail
-          TAG="v1.0.2"
+          TAG="v1.1.0"
           ls -la artifacts || true
           FILES=()
           for f in target/release/PCCare.exe artifacts/*.png; do
@@ -112,6 +112,6 @@ jobs:
           echo "publishing: ${FILES[*]}"
           gh release delete "$TAG" --yes --cleanup-tag || echo "no existing release to delete"
           gh release create "$TAG" "${FILES[@]}" \
-            --title "PC Care 1.0.2 — devices section (Rust)" \
+            --title "PC Care 1.1.0 — tabbed UI (devices)" \
             --notes "PCCare.exe — Windows x64 GUI build, produced and smoke-tested on a real Windows runner (windows-latest). Section 1 (devices) only. Screenshots: the full device list, and the same list with the Problems-only filter on after one device was disabled on purpose on the runner. Unsigned build."
           gh release view "$TAG" --json url,assets -q '.url, (.assets[].name)'
