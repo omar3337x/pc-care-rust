@@ -146,7 +146,10 @@ impl App {
         let idx = idx.min(TABS.len() - 1);
         self.active.set(idx);
         for (i, b) in self.tabs.iter().enumerate() {
-            let name = TABS[i].1;
+            let name = match TABS.get(i) {
+                Some((_, label)) => *label,
+                None => "",
+            };
             if i == idx {
                 b.set_text(&format!("▣ {}", name));
             } else {
@@ -171,7 +174,7 @@ impl App {
     fn sort_key(&self, d: &devices::Device, col: usize) -> String {
         match col {
             0 => d.name.to_lowercase(),
-            1 => format!("{}", d.problem.unwrap_or(0)),
+            1 => format!("{:05}", d.problem.unwrap_or(0)),
             2 => version_key(&d.version),
             3 => date_key(&d.date),
             4 => d.vendor.to_lowercase(),
@@ -203,15 +206,8 @@ impl App {
         rows.sort_by(|a, b| {
             let ka = self.sort_key(a, col);
             let kb = self.sort_key(b, col);
-            let ord = if col == 1 {
-                // problem code: 0 = healthy, so a bigger number is worse
-                let na: u32 = ka.parse().unwrap_or(0);
-                let nb: u32 = kb.parse().unwrap_or(0);
-                nb.cmp(&na)
-            } else {
-                ka.cmp(&kb)
-            };
-            let ord = if asc { ord.reverse() } else { ord };
+            let ord = ka.cmp(&kb);
+            let ord = if asc { ord } else { ord.reverse() };
             ord.then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
 
@@ -258,7 +254,10 @@ impl App {
     fn mark_sort(&self, col: usize) {
         let arrow = if self.sort_asc.get() { " ▲" } else { " ▼" };
         for (i, label) in self.headers.iter().enumerate() {
-            let base = COLUMNS[i].0;
+            let base = match COLUMNS.get(i) {
+                Some((name, _)) => *name,
+                None => "",
+            };
             if i == col {
                 label.set_text(&format!("{}{}", base, arrow));
             } else {
@@ -582,7 +581,7 @@ fn build_app() -> Result<Rc<App>, nwg::NwgError> {
         last_scan: RefCell::new(String::new()),
         active: Cell::new(0),
         sort_col: Cell::new(1),
-        sort_asc: Cell::new(true),
+        sort_asc: Cell::new(false),
         query: RefCell::new(String::new()),
     }))
 }
