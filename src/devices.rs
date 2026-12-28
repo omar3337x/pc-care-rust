@@ -106,7 +106,8 @@ pub fn enumerate() -> Vec<Device> {
 }
 
 unsafe fn prop_string(set: HDEVINFO, info: &mut SP_DEVINFO_DATA, prop: DWORD) -> String {
-    let mut size: DWORD = 0;
+    // First call only asks for the required size in bytes.
+    let mut needed: DWORD = 0;
     SetupDiGetDeviceRegistryPropertyW(
         set,
         info,
@@ -114,27 +115,34 @@ unsafe fn prop_string(set: HDEVINFO, info: &mut SP_DEVINFO_DATA, prop: DWORD) ->
         ptr::null_mut(),
         ptr::null_mut(),
         0,
-        &mut size,
+        &mut needed,
     );
-    if size == 0 {
+    if needed == 0 {
         return String::new();
     }
-    let mut buf: Vec<u8> = vec![0; size as usize + 2];
+    // A u16 buffer keeps the string 2-byte aligned; the API writes bytes.
+    let words = (needed as usize + 1) / 2;
+    let mut buf: Vec<u16> = vec![0u16; words];
+    let cap_bytes = (words * 2) as DWORD;
+    let mut written: DWORD = 0;
     if SetupDiGetDeviceRegistryPropertyW(
         set,
         info,
         prop,
         ptr::null_mut(),
-        buf.as_mut_ptr(),
-        size,
-        &mut size,
+        buf.as_mut_ptr() as *mut u8,
+        cap_bytes,
+        &mut written,
     ) == 0
     {
         return String::new();
     }
-    let words = (size as usize + 1) / 2;
-    let w = std::slice::from_raw_parts(buf.as_ptr() as *const u16, words);
-    from_wide(w)
+    // Only trust what the API says it wrote, and never index past the buffer.
+    let used = (((written as usize) + 1) / 2).min(buf.len());
+    if used == 0 {
+        return String::new();
+    }
+    from_wide(&buf[..used])
 }
 
 unsafe fn driver_info(set: HDEVINFO, info: &mut SP_DEVINFO_DATA) -> (String, String) {

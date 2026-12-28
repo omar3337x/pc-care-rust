@@ -6,6 +6,7 @@ mod devices;
 mod util;
 
 use native_windows_gui as nwg;
+use native_windows_gui::Control;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -99,16 +100,19 @@ impl App {
         self.placeholder.set_position(m, tab_y + tab_h + 30);
         self.placeholder.set_size((w - 2 * m).max(300) as u32, 28);
 
-        // column titles
+        // column titles: kept in step with the real column widths, DPI included
         let header_y = tab_y + tab_h + 10;
         let header_h = 24;
+        let scale = self.dpi_scale();
         let mut x = m;
         for (i, (_, width)) in COLUMNS.iter().enumerate() {
+            let cw = ((*width as f32) * scale).round() as i32;
+            self.list.set_column_width(i, cw as isize);
             if let Some(label) = self.headers.get(i) {
                 label.set_position(x, header_y);
-                label.set_size(*width as u32, header_h as u32);
+                label.set_size(cw as u32, header_h as u32);
             }
-            x += *width;
+            x += cw;
         }
 
         let list_y = header_y + header_h + 2;
@@ -117,6 +121,17 @@ impl App {
             .set_size((w - 2 * m).max(300) as u32, (h - list_y - 38).max(120) as u32);
         self.status.set_position(m, h - 28);
         self.status.set_size((w - 2 * m).max(300) as u32, 22);
+    }
+
+    /// DPI scale of this window (1.0 at 96 dpi).
+    fn dpi_scale(&self) -> f32 {
+        if let Some(hwnd) = self.window.handle.hwnd() {
+            let dpi = unsafe { winapi::um::winuser::GetDpiForWindow(hwnd) };
+            if dpi > 0 {
+                return dpi as f32 / 96.0;
+            }
+        }
+        1.0
     }
 
     fn scan(&self) {
@@ -569,8 +584,24 @@ fn build_app() -> Result<Rc<App>, nwg::NwgError> {
     }))
 }
 
+/// panic = "abort" kills the process, so show what happened before it goes.
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let text = format!(
+            "حصل خطأ غير متوقع / Unexpected error:\n{}\n\nالبرنامج هيتقفل. / The program will close.",
+            info
+        );
+        nwg::modal_error_message(
+            &nwg::Window::default(),
+            "PC Care — خطأ / Error",
+            &text,
+        );
+    }));
+}
+
 fn main() {
     nwg::init().expect("failed to init native windows gui");
+    install_panic_hook();
 
     // Start with the "Problems only" filter on: `PCCare.exe --problems-only`
     // or the environment variable PCCARE_PROBLEMS_ONLY=1 (used by the CI harness).
