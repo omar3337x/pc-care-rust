@@ -11,9 +11,9 @@ use std::rc::Rc;
 const COLUMNS: [(&str, i32); 5] = [
     ("الجهاز / Device", 300),
     ("الحالة / Status", 190),
-    ("إصدار الدرايفر / Driver version", 170),
+    ("إصدار الدرايفر / Version", 200),
     ("التاريخ / Date", 100),
-    ("الشركة / Company", 210),
+    ("الشركة / Company", 180),
 ];
 
 struct App {
@@ -232,6 +232,13 @@ fn build_app() -> Result<Rc<App>, nwg::NwgError> {
 fn main() {
     nwg::init().expect("failed to init native windows gui");
 
+    // Start with the "Problems only" filter on: `PCCare.exe --problems-only`
+    // or the environment variable PCCARE_PROBLEMS_ONLY=1 (used by the CI harness).
+    let start_filtered = std::env::args().any(|a| a == "--problems-only")
+        || std::env::var("PCCARE_PROBLEMS_ONLY")
+            .map(|v| v == "1")
+            .unwrap_or(false);
+
     let app = match build_app() {
         Ok(a) => a,
         Err(e) => {
@@ -243,6 +250,11 @@ fn main() {
             return;
         }
     };
+
+    if start_filtered {
+        app.only_problems
+            .set_check_state(nwg::CheckBoxState::Checked);
+    }
 
     let weak = Rc::downgrade(&app);
     let handler = move |evt, _evt_data, handle| {
