@@ -9,8 +9,8 @@ use winapi::um::handleapi::INVALID_HANDLE_VALUE;
 use winapi::um::setupapi::{
     SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo, SetupDiGetClassDevsW,
     SetupDiGetDeviceInstanceIdW, SetupDiGetDeviceRegistryPropertyW, SetupDiOpenDevRegKey,
-    DICS_FLAG_GLOBAL, DIGCF_ALLCLASSES, DIGCF_PRESENT, DIREG_DEV, HDEVINFO, SP_DEVINFO_DATA,
-    SPDRP_DEVICEDESC, SPDRP_DRIVER, SPDRP_FRIENDLYNAME, SPDRP_MFG,
+    DICS_FLAG_GLOBAL, DIGCF_ALLCLASSES, DIGCF_PRESENT, DIREG_DRV, HDEVINFO, SP_DEVINFO_DATA,
+    SPDRP_DEVICEDESC, SPDRP_FRIENDLYNAME, SPDRP_MFG,
 };
 use winapi::um::winnt::{KEY_READ, REG_BINARY, REG_SZ};
 use winapi::um::winreg::{RegCloseKey, RegQueryValueExW};
@@ -82,18 +82,13 @@ pub fn enumerate() -> Vec<Device> {
                 continue;
             }
             let vendor = prop_string(set, &mut info, SPDRP_MFG);
-            let driver_key = prop_string(set, &mut info, SPDRP_DRIVER);
             let (version, date) = driver_info(set, &mut info);
             let problem = problem_code(set, &mut info);
 
             out.push(Device {
                 name,
                 vendor,
-                version: if version.is_empty() {
-                    driver_key
-                } else {
-                    version
-                },
+                version,
                 date,
                 problem,
             });
@@ -144,7 +139,8 @@ unsafe fn prop_string(set: HDEVINFO, info: &mut SP_DEVINFO_DATA, prop: DWORD) ->
 unsafe fn driver_info(set: HDEVINFO, info: &mut SP_DEVINFO_DATA) -> (String, String) {
     let mut version = String::new();
     let mut date = String::new();
-    let key: HKEY = SetupDiOpenDevRegKey(set, info, DICS_FLAG_GLOBAL, 0, DIREG_DEV, KEY_READ);
+    // DIREG_DRV = the driver (class) key, where DriverVersion / DriverDateData live.
+    let key: HKEY = SetupDiOpenDevRegKey(set, info, DICS_FLAG_GLOBAL, 0, DIREG_DRV, KEY_READ);
     if key.is_null() || key as isize == -1 {
         return (version, date);
     }

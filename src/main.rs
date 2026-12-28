@@ -9,11 +9,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 const COLUMNS: [(&str, i32); 5] = [
-    ("الجهاز / Device", 330),
-    ("الحالة / Status", 300),
+    ("الجهاز / Device", 300),
+    ("الحالة / Status", 190),
     ("إصدار الدرايفر / Driver version", 170),
-    ("التاريخ / Date", 110),
-    ("الشركة / Company", 240),
+    ("التاريخ / Date", 100),
+    ("الشركة / Company", 210),
 ];
 
 struct App {
