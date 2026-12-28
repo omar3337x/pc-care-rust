@@ -138,7 +138,7 @@ unsafe fn prop_string(set: HDEVINFO, info: &mut SP_DEVINFO_DATA, prop: DWORD) ->
         return String::new();
     }
     // Only trust what the API says it wrote, and never index past the buffer.
-    let used = (((written as usize) + 1) / 2).min(buf.len());
+    let used = ((written as usize) / 2).min(buf.len());
     if used == 0 {
         return String::new();
     }
