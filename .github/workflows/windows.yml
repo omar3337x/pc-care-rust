@@ -98,14 +98,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           TAG="v1.0.1"
-          ASSETS=("target/release/PCCare.exe#PCCare.exe" "artifacts/pccare-window.png#screenshot-window.png" "artifacts/pccare-screen.png#screenshot-screen.png" "artifacts/pccare-problems.png#screenshot-problems-only.png")
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${ASSETS[@]}" --clobber
-          else
-            gh release create "$TAG" "${ASSETS[@]}" \
-              --title "PC Care 1.0.1 — devices section (Rust)" \
-              --notes "PCCare.exe — Windows x64 GUI build, produced and smoke-tested on a real Windows runner (windows-latest). Section 1 (devices) only. The attached screenshots are captures of the running exe on that runner. Unsigned build."
-          fi
-          gh release view "$TAG" --json url -q .url
+          ls -la artifacts || true
+          FILES=()
+          for f in target/release/PCCare.exe artifacts/*.png; do
+            if [ -f "$f" ]; then FILES+=("$f"); fi
+          done
+          echo "publishing: ${FILES[*]}"
+          gh release delete "$TAG" --yes --cleanup-tag || echo "no existing release to delete"
+          gh release create "$TAG" "${FILES[@]}" \
+            --title "PC Care 1.0.1 — devices section (Rust)" \
+            --notes "PCCare.exe — Windows x64 GUI build, produced and smoke-tested on a real Windows runner (windows-latest). Section 1 (devices) only. The screenshots are captures of the running exe on that runner, including the Problems-only view after one device was disabled on purpose. Unsigned build."
+          gh release view "$TAG" --json url,assets -q '.url, (.assets[].name)'
