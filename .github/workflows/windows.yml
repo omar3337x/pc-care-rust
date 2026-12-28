@@ -1,0 +1,4 @@
+name: windows-build
+
+on:
+  workflow_dispatch:
