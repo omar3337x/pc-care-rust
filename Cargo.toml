@@ -1,6 +1,6 @@
 [package]
 name = "pccare"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "PC Care - device health viewer (Rust, Win32)"
 build = "build.rs"

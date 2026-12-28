@@ -39,7 +39,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 `.github/workflows/windows.yml` بيشتغل على `windows-latest` مع كل push على `main`:
 
 1. `cargo test` ثم `cargo build --release`.
-2. يشغّل `PCCare.exe` فعليًا على الـrunner، يستنى النافذة تظهر، وياخد سكرين شوت (`screenshot.ps1`).
+2. يعطّل جهاز سوفت وير غير مؤثر (`Microsoft GS Wavetable Synth`) عشان يتولد مسار «محتاج تدخل»، وبعدها يشغّل `PCCare.exe` فعليًا على الـrunner، يستنى النافذة تظهر، وياخد سكرين شوت، وبعدين يضغط «المشاكل فقط» وياخد سكرين تاني (`screenshot.ps1`)، ويرجّع الجهاز زي ما كان.
 3. يرفع الـexe والسكرين شوت كـartifacts.
 4. يعمل GitHub Release بالـexe والسكرين شوت.
 
