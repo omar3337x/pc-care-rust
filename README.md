@@ -11,7 +11,8 @@
   - `SetupDiOpenDevRegKey` + `RegQueryValueExW` لقراءة DriverVersion و DriverDateData من ريجستري الدرايفر.
   - CfgMgr32 (`CM_Locate_DevNodeW` + `CM_Get_DevNode_Status`) لحالة الجهاز وكود المشكلة.
 - واجهة Win32 أصلية عن طريق native-windows-gui (مفيش Slint ولا egui).
-- زر تحديث، وفلتر "المشاكل فقط / Problems only"، وشريط حالة فيه العدد وآخر وقت فحص.
+- أربع تبويبات: الأجهزة / الصحة / الصيانة / التقرير (الأجهزة شغال، الباقي بيتبني نسخة ورا نسخة).
+- بحث فوري، وترتيب بالضغط على عنوان العمود، وتصدير CSV، وفلتر "المشاكل فقط / Problems only"، ونقطة ملوّنة (أخضر/أحمر) جنب كل جهاز، وشريط حالة فيه العدد وآخر وقت فحص.
 - `PCCare.exe --problems-only` بيبدأ والفلتر شغال (مفيد للاختبار الآلي والـCI).
 - مانيفست (visual styles + DPI awareness + معلومات النسخة) بيتجمّع ويتحقن في الـexe عن طريق `build.rs` + `embed-resource` (الملفات `pccare.rc` و `pccare.manifest` في جذر المشروع).
 
