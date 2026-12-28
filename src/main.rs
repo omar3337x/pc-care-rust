@@ -6,7 +6,6 @@ mod devices;
 mod util;
 
 use native_windows_gui as nwg;
-use native_windows_gui::Control;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -292,16 +291,20 @@ impl App {
         }
         let path = csv_target_path();
         match std::fs::write(&path, out) {
-            Ok(_) => nwg::modal_info_message(
-                &self.window,
-                "CSV / تصدير",
-                &format!("اتحفظ الملف / Saved to:\n{}", path),
-            ),
-            Err(e) => nwg::modal_error_message(
-                &self.window,
-                "CSV / تصدير",
-                &format!("فشل الحفظ / Could not write:\n{}\n{}", path, e),
-            ),
+            Ok(_) => {
+                nwg::modal_info_message(
+                    &self.window,
+                    "CSV / تصدير",
+                    &format!("اتحفظ الملف / Saved to:\n{}", path),
+                );
+            }
+            Err(e) => {
+                nwg::modal_error_message(
+                    &self.window,
+                    "CSV / تصدير",
+                    &format!("فشل الحفظ / Could not write:\n{}\n{}", path, e),
+                );
+            }
         }
     }
 }
